@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Avito CRM — Металлообработка (Челябинская область)</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+    .pill.ok { border-color: var(--ok); color: #86efac; }
+    .pill.err { border-color: var(--err); color: #fca5a5; }
+    .pill.warn { border-color: var(--warn); color: #fde68a; }
+    nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    button, input, select, textarea {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.active { background: #0369a1; border-color: var(--accent); }
+    main { max-width: 1320px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .banner {
+      border-radius: 10px;
+      padding: 12px 14px;
+      border: 1px solid var(--err);
+      background: rgba(239, 68, 68, 0.12);
+      display: none;
+    }
+    .banner.show { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+    .muted { color: var(--muted); font-size: 13px; }
+    pre {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow: auto;
+      font-size: 12px;
+      max-height: 320px;
+      margin: 6px 0 0;
+    }
+    .hidden { display: none !important; }
+    a { color: var(--accent); }
+    label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+    label input, label select { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>Avito CRM · 74</span>
+      <span id="apiStatusPill" class="pill warn">API: не проверено</span>
+    </div>
+    <nav>
+      <button class="active" data-tab="scanner">Сканер и заявки</button>
+      <button data-tab="kp">Редактор КП</button>
+      <button data-tab="analytics">Аналитика и экспорт</button>
+      <button data-tab="settings">Настройки API</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="errorBanner" class="banner" role="alert">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">
+        <div>
+          <strong id="errorCode">ERR</strong> — <span id="errorTitle">Ошибка</span>
+          <div id="errorHint" class="muted" style="margin-top:4px;"></div>
+        </div>
+        <button id="openSettingsFromBanner">Настройки API</button>
+      </div>
+    </div>
+
+    <section id="tab-scanner" class="panel">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+        <div class="row">
+          <input id="queryInput" type="search" placeholder="Поиск: ЧПУ, фланцы, лазер, 09Г2С..." style="min-width:260px;" />
+          <select id="cityFilter">
+            <option value="">Все города ЧО</option>
+            <option>Челябинск</option>
+            <option>Магнитогорск</option>
+            <option>Миасс</option>
+            <option>Златоуст</option>
+            <option>Копейск</option>
+            <option>Чебаркуль</option>
+          </select>
+          <button id="syncBtn" class="primary">Синхронизировать API</button>
+        </div>
+        <div class="row">
+          <button data-view="cards" class="view-btn active">Карточки</button>
+          <button data-view="registry" class="view-btn">Реестр</button>
+          <button data-view="summary" class="view-btn">Сводная</button>
+        </div>
+      </div>
+      <div id="leadsContainer" class="grid-3"></div>
+    </section>
+
+    <section id="tab-kp" class="panel hidden">
+      <h2 style="margin-top:0;">Расчёт коммерческого предложения (КП)</h2>
+      <div class="grid-2">
+        <div class="grid-2">
+          <label>Заказчик / проект <input id="kpClient" value="Заявка по металлообработке" /></label>
+          <label>Система налогообложения
+            <select id="kpTax">
+              <option value="0.20">НДС 20%</option>
+              <option value="0.06">УСН 6%</option>
+              <option value="0.15">УСН 15%</option>
+              <option value="0">Без НДС</option>
+            </select>
+          </label>
+          <label>Себестоимость работ/материалов, ₽ <input id="kpCost" type="number" value="250000" min="0" step="1000" /></label>
+          <label>Наценка, % <input id="kpMargin" type="number" value="25" min="0" step="1" /></label>
+          <label>Доставка по ЧО, ₽ <input id="kpDelivery" type="number" value="12000" min="0" step="500" /></label>
+        </div>
+        <div class="panel" style="background:var(--panel-2);">
+          <div class="muted">Итого к оплате</div>
+          <div id="kpTotal" style="font-size:28px;font-weight:700;margin:6px 0;">0 ₽</div>
+          <div class="muted" id="kpBreakdown"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-analytics" class="panel hidden">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+        <h2 style="margin:0;">Аналитика и экспорт реальных заявок</h2>
+        <div class="row">
+          <button id="exportXlsxBtn" class="primary">Экспорт Excel (.xlsx)</button>
+          <button id="exportCsvBtn">Экспорт CSV</button>
+        </div>
+      </div>
+      <div class="grid-2">
+        <canvas id="cityChart" height="160"></canvas>
+        <canvas id="budgetChart" height="160"></canvas>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="panel hidden">
+      <h2 style="margin-top:0;">Настройки API и диагностика подключения</h2>
+      <div class="grid-2">
+        <div style="display:grid;gap:10px;">
+          <label>URL коннектора (FastAPI)
+            <input id="apiUrlInput" type="url" placeholder="http://127.0.0.1:8080 или https://...trycloudflare.com" />
+          </label>
+          <label>Bearer-токен (опционально)
+            <input id="apiTokenInput" type="password" placeholder="Оставьте пустым, если авторизация не включена" />
+          </label>
+          <div class="row">
+            <button id="saveApiBtn" class="primary">Сохранить</button>
+            <button id="testApiBtn">Тест связи (/api/health)</button>
+          </div>
+          <div id="testResult" class="muted">Проверка ещё не выполнялась.</div>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between;">
+            <strong>Журнал запросов</strong>
+            <button id="clearLogBtn">Очистить</button>
+          </div>
+          <pre id="apiLog">[]</pre>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;" class="grid-2">
+        <div>
+          <div class="row" style="justify-content:space-between;">
+            <strong>Команды запуска бэкенда и HTTPS-туннеля</strong>
+            <button id="copyCmdBtn">Копировать</button>
+          </div>
+          <pre id="cmdBlock">uvicorn server:app --host 127.0.0.1 --port 8080
+cloudflared tunnel --url http://127.0.0.1:8080</pre>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between;">
+            <strong>server.py (CORS + OPTIONS + /api/health + /api/tenders)</strong>
+            <button id="copyServerBtn">Копировать</button>
+          </div>
+          <pre id="serverCodeBlock">from fastapi import FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+
+app = FastAPI(title="Chelyabinsk Tenders API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
+)
+
+@app.options("/{rest_of_path:path}")
+def preflight(rest_of_path: str):
+    return Response(status_code=204)
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "region": "Челябинская область (74)"}
+
+@app.get("/api/tenders")
+def tenders(q: str = Query(default=""), refresh: bool = Query(default=False)):
+    return {"items": [], "query": q, "refresh": refresh}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "avito_crm_74_state_v3";
+    const API_CFG_KEY = "avito_crm_74_api_v3";
+
+    const escapeHtml = (v) => String(v ?? "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    const isSafeUrl = (u) => {
+      try {
+        const parsed = new URL(String(u || ""));
+        return parsed.protocol === "http:" || parsed.protocol === "https:";
+      } catch {
+        return false;
+      }
+    };
+
+    const ApiClient = (() => {
+      function loadConfig() {
+        try {
+          const raw = localStorage.getItem(API_CFG_KEY);
+          return Object.assign({ baseUrl: "http://127.0.0.1:8080", token: "" }, raw ? JSON.parse(raw) : {});
+        } catch {
+          return { baseUrl: "http://127.0.0.1:8080", token: "" };
+        }
+      }
+      function saveConfig(cfg) {
+        localStorage.setItem(API_CFG_KEY, JSON.stringify(cfg));
+      }
+      function normalizeBaseUrl(raw) {
+        const clean = String(raw || "").trim().replace(/\/+$/, "");
+        if (!/^https?:\/\//i.test(clean)) {
+          throw { code: "INVALID_URL", title: "Некорректный URL", hint: "Укажите адрес с http:// или https://" };
+        }
+        return clean;
+      }
+      async function fetchJson(baseUrl, path, { token = "", timeoutMs = 10000 } = {}) {
+        const root = normalizeBaseUrl(baseUrl);
+        if (location.protocol === "https:" && root.startsWith("http://")) {
+          throw {
+            code: "MIXED_CONTENT",
+            title: "Блокировка Mixed Content (HTTPS → HTTP)",
+            hint: "Используйте HTTPS-туннель (cloudflared/ngrok) или откройте CRM локально по HTTP."
+          };
+        }
+        const headers = { Accept: "application/json" };
+        if (token && token.trim()) headers.Authorization = `Bearer ${token.trim()}`;
+
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetch(`${root}${path}`, {
+            method: "GET",
+            mode: "cors",
+            cache: "no-store",
+            headers,
+            signal: ctrl.signal,
+          });
+          const text = await res.text();
+          if (!res.ok) {
+            throw { code: `HTTP_${res.status}`, title: `Ошибка HTTP ${res.status}`, hint: text.slice(0, 200) || res.statusText };
+          }
+          const trimmed = text.trim();
+          if (trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html")) {
+            throw {
+              code: "HTML_INSTEAD_OF_JSON",
+              title: "Получена HTML-страница вместо JSON",
+              hint: "Вероятно, туннель или прокси вернул страницу заглушки/антибота."
+            };
+          }
+          try {
+            return JSON.parse(trimmed);
+          } catch {
+            throw { code: "INVALID_JSON", title: "Невалидный JSON в ответе API", hint: trimmed.slice(0, 200) };
+          }
+        } catch (err) {
+          if (err && err.code) throw err;
+          if (err && err.name === "AbortError") {
+            throw { code: "TIMEOUT", title: "Таймаут запроса", hint: "Сервер не ответил вовремя." };
+          }
+          throw {
+            code: "CORS_OR_NET",
+            title: "CORS или сеть недоступна",
+            hint: "Проверьте запуск uvicorn, CORS-заголовки, порт 8080 и HTTPS-туннель."
+          };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      return {
+        loadConfig,
+        saveConfig,
+        health: (cfg) => fetchJson(cfg.baseUrl, "/api/health", { token: cfg.token, timeoutMs: 6000 }),
+        tenders: (cfg, q) => fetchJson(cfg.baseUrl, `/api/tenders?refresh=1&q=${encodeURIComponent(q)}`, { token: cfg.token, timeoutMs: 12000 }),
+      };
+    })();
+
+    const state = {
+      view: "cards",
+      leads: [],
+      logs: [],
+      apiConfig: ApiClient.loadConfig(),
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && Array.isArray(saved.leads)) state.leads = saved.leads;
+      if (saved && Array.isArray(saved.logs)) state.logs = saved.logs;
+    } catch {}
+
+    let cityChart = null;
+    let budgetChart = null;
+
+    function pushLog(entry) {
+      state.logs.unshift({ ts: new Date().toISOString(), ...entry });
+      state.logs = state.logs.slice(0, 50);
+      document.getElementById("apiLog").textContent = JSON.stringify(state.logs, null, 2);
+      persist();
+    }
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ leads: state.leads, logs: state.logs }));
+    }
+
+    function setBanner(err) {
+      const el = document.getElementById("errorBanner");
+      if (!err) { el.classList.remove("show"); return; }
+      el.classList.add("show");
+      document.getElementById("errorCode").textContent = err.code || "ERR";
+      document.getElementById("errorTitle").textContent = err.title || "Ошибка";
+      document.getElementById("errorHint").textContent = err.hint || "";
+    }
+
+    function setApiPill(text, cls = "warn") {
+      const pill = document.getElementById("apiStatusPill");
+      pill.textContent = text;
+      pill.className = `pill ${cls}`;
+    }
+
+    function renderLeads() {
+      const q = document.getElementById("queryInput").value.trim().toLowerCase();
+      const city = document.getElementById("cityFilter").value;
+      const filtered = state.leads.filter((item) => {
+        const matchCity = !city || (item.city || "").includes(city);
+        const hay = `${item.title || ""} ${item.description || ""} ${item.city || ""} ${item.inn || ""}`.toLowerCase();
+        return matchCity && (!q || hay.includes(q));
+      });
+
+      const box = document.getElementById("leadsContainer");
+      if (!filtered.length) {
+        box.className = "";
+        box.innerHTML = `<div class="muted">Реальных заявок пока нет. Нажмите «Синхронизировать API» или проверьте настройки подключения.</div>`;
+        return;
+      }
+
+      if (state.view === "cards") {
+        box.className = "grid-3";
+        box.innerHTML = filtered.map((it) => `
+          <article class="panel" style="background:var(--panel-2);">
+            <div class="muted">${escapeHtml(it.city || "ЧО")} · ${escapeHtml(it.source || "API")}</div>
+            <h3 style="margin:6px 0;">${escapeHtml(it.title || "Без названия")}</h3>
+            <p class="muted">${escapeHtml(it.description || "")}</p>
+            <div>Бюджет: <strong>${Number(it.budget || 0).toLocaleString("ru-RU")} ₽</strong></div>
+            <div class="muted">ИНН: ${escapeHtml(it.inn || "—")} · ${escapeHtml(it.contact || "—")}</div>
+            ${isSafeUrl(it.url) ? `<div style="margin-top:8px;"><a href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer">Открыть источник</a></div>` : ""}
+          </article>
+        `).join("");
+      } else if (state.view === "registry") {
+        box.className = "";
+        box.innerHTML = `<table><thead><tr><th>Город</th><th>Заявка</th><th>Бюджет, ₽</th><th>ИНН / Контакт</th><th>Ссылка</th></tr></thead><tbody>${
+          filtered.map((it) => `<tr>
+            <td>${escapeHtml(it.city || "")}</td>
+            <td><strong>${escapeHtml(it.title || "")}</strong><div class="muted">${escapeHtml(it.description || "")}</div></td>
+            <td>${Number(it.budget || 0).toLocaleString("ru-RU")}</td>
+            <td>${escapeHtml(it.inn || "—")}<br><span class="muted">${escapeHtml(it.contact || "—")}</span></td>
+            <td>${isSafeUrl(it.url) ? `<a href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer">Ссылка</a>` : "—"}</td>
+          </tr>`).join("")
+        }</tbody></table>`;
+      } else {
+        const byCity = {};
+        for (const it of filtered) {
+          const c = it.city || "Не указан";
+          byCity[c] = byCity[c] || { count: 0, budget: 0 };
+          byCity[c].count += 1;
+          byCity[c].budget += Number(it.budget || 0);
+        }
+        box.className = "";
+        box.innerHTML = `<table><thead><tr><th>Город</th><th>Заявок</th><th>Сумма бюджетов, ₽</th></tr></thead><tbody>${
+          Object.entries(byCity).map(([c, s]) => `<tr><td>${escapeHtml(c)}</td><td>${s.count}</td><td>${s.budget.toLocaleString("ru-RU")}</td></tr>`).join("")
+        }</tbody></table>`;
+      }
+    }
+
+    function renderCharts() {
+      const byCity = {};
+      for (const it of state.leads) {
+        const c = it.city || "ЧО";
+        byCity[c] = (byCity[c] || 0) + 1;
+      }
+      if (cityChart) cityChart.destroy();
+      cityChart = new Chart(document.getElementById("cityChart"), {
+        type: "bar",
+        data: { labels: Object.keys(byCity), datasets: [{ label: "Заявок по городам", data: Object.values(byCity), backgroundColor: "#38bdf8" }] },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+
+      if (budgetChart) budgetChart.destroy();
+      budgetChart = new Chart(document.getElementById("budgetChart"), {
+        type: "line",
+        data: {
+          labels: state.leads.map((_, i) => `#${i + 1}`),
+          datasets: [{ label: "Бюджет, ₽", data: state.leads.map((x) => Number(x.budget || 0)), borderColor: "#22c55e", tension: 0.25 }]
+        },
+        options: { responsive: true }
+      });
+    }
+
+    function recalcKp() {
+      const cost = Number(document.getElementById("kpCost").value || 0);
+      const margin = Number(document.getElementById("kpMargin").value || 0) / 100;
+      const delivery = Number(document.getElementById("kpDelivery").value || 0);
+      const taxRate = Number(document.getElementById("kpTax").value || 0);
+
+      const base = cost * (1 + margin) + delivery;
+      const tax = base * taxRate;
+      const total = base + tax;
+
+      document.getElementById("kpTotal").textContent = `${Math.round(total).toLocaleString("ru-RU")} ₽`;
+      document.getElementById("kpBreakdown").textContent =
+        `База с наценкой и доставкой: ${Math.round(base).toLocaleString("ru-RU")} ₽ · Налог: ${Math.round(tax).toLocaleString("ru-RU")} ₽`;
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll("main > section").forEach((s) => s.classList.add("hidden"));
+      document.getElementById(`tab-${tab}`).classList.remove("hidden");
+      document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      if (tab === "analytics") renderCharts();
+    }
+
+    function copyText(id, btn) {
+      const txt = document.getElementById(id).textContent;
+      navigator.clipboard?.writeText(txt).then(() => {
+        const prev = btn.textContent;
+        btn.textContent = "Скопировано";
+        setTimeout(() => { btn.textContent = prev; }, 1200);
+      });
+    }
+
+    document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.getElementById("openSettingsFromBanner").addEventListener("click", () => switchTab("settings"));
+    document.querySelectorAll(".view-btn").forEach((b) => b.addEventListener("click", () => {
+      state.view = b.dataset.view;
+      document.querySelectorAll(".view-btn").forEach((x) => x.classList.toggle("active", x === b));
+      renderLeads();
+    }));
+    ["queryInput", "cityFilter"].forEach((id) => document.getElementById(id).addEventListener("input", renderLeads));
+    ["kpCost", "kpMargin", "kpDelivery", "kpTax"].forEach((id) => document.getElementById(id).addEventListener("input", recalcKp));
+    document.getElementById("copyCmdBtn").addEventListener("click", (e) => copyText("cmdBlock", e.target));
+    document.getElementById("copyServerBtn").addEventListener("click", (e) => copyText("serverCodeBlock", e.target));
+
+    const urlInput = document.getElementById("apiUrlInput");
+    const tokenInput = document.getElementById("apiTokenInput");
+    urlInput.value = state.apiConfig.baseUrl || "";
+    tokenInput.value = state.apiConfig.token || "";
+
+    document.getElementById("saveApiBtn").addEventListener("click", () => {
+      state.apiConfig = { baseUrl: urlInput.value.trim(), token: tokenInput.value.trim() };
+      ApiClient.saveConfig(state.apiConfig);
+      pushLog({ action: "save_config", baseUrl: state.apiConfig.baseUrl });
+      document.getElementById("testResult").textContent = "Настройки сохранены.";
+    });
+
+    document.getElementById("testApiBtn").addEventListener("click", async () => {
+      const cfg = { baseUrl: urlInput.value.trim(), token: tokenInput.value.trim() };
+      const t0 = performance.now();
+      try {
+        const data = await ApiClient.health(cfg);
+        const ms = Math.round(performance.now() - t0);
+        setBanner(null);
+        setApiPill(`API: OK (${ms} мс)`, "ok");
+        document.getElementById("testResult").textContent = `Связь ОК · ${ms} мс · ${JSON.stringify(data)}`;
+        pushLog({ action: "health", ok: true, ms });
+      } catch (err) {
+        const ms = Math.round(performance.now() - t0);
+        setBanner(err);
+        setApiPill(`API: ${err.code || "ERR"}`, "err");
+        document.getElementById("testResult").textContent = `${err.code}: ${err.title} (${ms} мс)`;
+        pushLog({ action: "health", ok: false, ms, error: err.code });
+      }
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", async () => {
+      const q = document.getElementById("queryInput").value.trim();
+      setApiPill("API: синхронизация...", "warn");
+      try {
+        const payload = await ApiClient.tenders(state.apiConfig, q);
+        const rawItems = Array.isArray(payload) ? payload : (Array.isArray(payload?.items) ? payload.items : null);
+        if (!rawItems) {
+          throw { code: "INVALID_SCHEMA", title: "Неверная схема ответа API", hint: "Ожидается массив или { items: [...] }." };
+        }
+        const map = new Map(state.leads.map((x) => [x.url || x.id, x]));
+        for (const it of rawItems) {
+          if (!it || typeof it !== "object") continue;
+          const key = it.url || it.id || `${it.title || ""}_${it.city || ""}`;
+          map.set(key, { ...it });
+        }
+        state.leads = Array.from(map.values());
+        persist();
+        setBanner(null);
+        setApiPill(`API: OK (${rawItems.length})`, "ok");
+        renderLeads();
+        pushLog({ action: "sync", ok: true, count: rawItems.length });
+      } catch (err) {
+        setBanner(err);
+        setApiPill(`API: ${err.code || "ERR"}`, "err");
+        pushLog({ action: "sync", ok: false, error: err.code });
+      }
+    });
+
+    document.getElementById("clearLogBtn").addEventListener("click", () => {
+      state.logs = [];
+      document.getElementById("apiLog").textContent = "[]";
+      persist();
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const rows = [["Город", "Заголовок", "Бюджет", "ИНН", "Контакт", "Ссылка"]];
+      for (const x of state.leads) {
+        rows.push([x.city || "", x.title || "", x.budget || 0, x.inn || "", x.contact || "", x.url || ""]);
+      }
+      const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "zayavki_74.csv";
+      a.click();
+    });
+
+    document.getElementById("exportXlsxBtn").addEventListener("click", () => {
+      if (typeof XLSX === "undefined") return;
+      const wb = XLSX.utils.book_new();
+      const s1 = XLSX.utils.json_to_sheet(state.leads.map((x) => ({
+        Город: x.city || "", Заявка: x.title || "", Бюджет: Number(x.budget || 0), Источник: x.source || "API"
+      })));
+      const s2 = XLSX.utils.json_to_sheet(state.leads.map((x) => ({
+        ID: x.id || "", URL: x.url || "", Описание: x.description || ""
+      })));
+      const s3 = XLSX.utils.json_to_sheet(state.leads.map((x) => ({
+        ИНН: x.inn || "", Контакт: x.contact || "", Город: x.city || ""
+      })));
+      XLSX.utils.book_append_sheet(wb, s1, "Сводная_ЧО");
+      XLSX.utils.book_append_sheet(wb, s2, "Реестр_источников");
+      XLSX.utils.book_append_sheet(wb, s3, "Контакты_и_ИНН");
+      XLSX.writeFile(wb, "avito_crm_74.xlsx");
+    });
+
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("SW err:", e));
+      });
+    }
+
+    document.getElementById("apiLog").textContent = JSON.stringify(state.logs, null, 2);
+    recalcKp();
+    renderLeads();
+  </script>
+</body>
+</html>

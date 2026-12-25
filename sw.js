@@ -1,7 +1,7 @@
 const CACHE_NAME = 'avito-crm-v3';
 const STATIC_ASSETS = [
   './',
-  './avito_crm.html',
+  './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png'
@@ -40,6 +40,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((r) => r || caches.match('./avito_crm.html')))
+      .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
   );
 });

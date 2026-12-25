@@ -2,7 +2,7 @@
   "name": "Avito CRM — Металлообработка ЧО",
   "short_name": "Avito CRM",
   "description": "CRM для поиска реальных тендеров, заявок и расчёта КП по металлообработке в Челябинской области",
-  "start_url": "./avito_crm.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
